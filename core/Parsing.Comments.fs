@@ -236,6 +236,8 @@ let blockComment :
 
   let startRegex, endRegex = regex (@"^\s*" + startMarker + @"\s*"), regex (endMarker)
   let inline hasTextUpTo p (str: string) = Line.containsText (str.Substring(0, p))
+  // If there's text after the end marker (probably code), that line isn't wrapped
+  let hasTextAfter (m: Match) (str: string) = Line.containsText (str.Substring(m.Index + m.Length))
 
   /// Given remaining lines, finds the comment end marker
   let rec findEnd acc = function
@@ -245,7 +247,7 @@ let blockComment :
       let m = endRegex.Match(str)
       if m.Success then
         let body, last =
-          if hasTextUpTo m.Index str then (toLine str :: acc), None
+          if hasTextUpTo m.Index str && not (hasTextAfter m str) then (toLine str :: acc), None
           else acc, Some (toLine str)
         in List.rev body, last, rest
       else findEnd (toLine str :: acc) rest
@@ -265,7 +267,8 @@ let blockComment :
       let mEnd = endRegex.Match(hLine.content)
       if mEnd.Success then
         let addedLinesPrefix = leadingWhitespace hLine.prefix + defaultBodyMarker
-        SingleLineBlockFmt (mkFirstLine mEnd.Index, addedLinesPrefix), tStrs
+        let textEnd = if hasTextAfter mEnd hLine.content then 0 else mEnd.Index
+        SingleLineBlockFmt (mkFirstLine textEnd, addedLinesPrefix), tStrs
       else
         let bodyLines, nonTextLastLine, linesAfter = findEnd [] tStrs
         let fl = mkFirstLine hLine.content.Length
