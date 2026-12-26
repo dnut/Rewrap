@@ -213,9 +213,10 @@ let lineComment : string -> ContentParser -> TryNewParser =
   tryMatchLine >> map (fun l -> pending l comment (readRestOfBlock (strWidth l.prefix)))
 
 
-/// Takes the contents of the last line so that we later know when we've hit it
+/// Takes the contents of the last line so that we later know when we've hit it. If there's
+/// text after the end marker (probably code), the last line isn't wrapped.
 type private BlockCommentBlock
-  (contentParser: ContentParser, bodyMarkers: string, defaultBodyMarker: string, prefixFn: string -> string, mEndIndex: int) =
+  (contentParser: ContentParser, bodyMarkers: string, defaultBodyMarker: string, prefixFn: string -> string, mEndIndex: int, textAfterEnd: bool) =
   inherit NewBlock (BlockType.Comment)
   override _.output ctx (Nonempty(hLine, tLines)) =
 
@@ -228,11 +229,11 @@ type private BlockCommentBlock
     let fmt =
       match Nonempty.fromList tLines with
       | None ->
-          SingleLineBlockFmt (mkFirstLine mEndIndex, prefixFn)
+          SingleLineBlockFmt (mkFirstLine (if textAfterEnd then 0 else mEndIndex), prefixFn)
       | Some tail ->
           let bodyLines, nonTextLastLine =
             let (Nonempty(lastLine, bodyRev)) = Nonempty.rev tail
-            if hasTextUpTo mEndIndex lastLine.content then tLines, None
+            if hasTextUpTo mEndIndex lastLine.content && not textAfterEnd then tLines, None
             else List.rev bodyRev, Some lastLine
           let fl = mkFirstLine hLine.content.Length
           MultiLineBlockFmt (fl, bodyLines, nonTextLastLine, bodyMarkers, prefixFn)
@@ -249,8 +250,9 @@ let private blockCommentWithNesting :
 
   fun nested (bodyMarkers, defaultBodyMarker) (startMarker, endMarker) contentParser ->
   let startRegex = regex (@"^\s*" + startMarker + @"\s*")
-  let comment prefixFn endMatchIndex =
-    BlockCommentBlock(contentParser, bodyMarkers, defaultBodyMarker, prefixFn, endMatchIndex)
+  let comment prefixFn endMatchIndex textAfterEnd =
+    BlockCommentBlock
+      (contentParser, bodyMarkers, defaultBodyMarker, prefixFn, endMatchIndex, textAfterEnd)
 
   let onFindStart (startLine: Line) (m: string[]) : FirstLineRes =
     // Make prefix replacement fn
@@ -261,7 +263,7 @@ let private blockCommentWithNesting :
       let rep = leadingWhitespace pre + defaultBodyMarker
       mkPrefixFn startLine.prefix.Length m.[0].Length rep
 
-    let defComment = comment prefixFn Int32.MaxValue
+    let defComment = comment prefixFn Int32.MaxValue false
     let endPattern =
       let step (i:int, r:string) s = i + 1, r.Replace("$" + i.ToString(), s)
       Array.fold step (0, endMarker) m |> snd
@@ -273,7 +275,9 @@ let private blockCommentWithNesting :
         pending line defComment (ThisLine << testForEnd depth 0)
       else
         let depth = if nested && m.Value = "/*" then depth + 1 else depth - 1
-        if depth = 0 then finished_ line (comment prefixFn m.Index)
+        if depth = 0 then
+          let textAfterEnd = containsText (line.content.Substring(m.Index + m.Length))
+          finished_ line (comment prefixFn m.Index textAfterEnd)
         else testForEnd depth (m.Index + m.Length) line
 
 

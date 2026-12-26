@@ -1,5 +1,10 @@
 See also [https://github.com/dnut/rewrap/releases](https://github.com/dnut/rewrap/releases) (for working links to issues)
 
+# Unreleased
+
+Fixes:
+- Don't wrap code that follows a block comment on the same line (#70).
+
 # 18.4.1
 
 Features:

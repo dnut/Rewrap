@@ -51,6 +51,39 @@ If the end marker is on a separate line, it remains where it is.
        b c ¦                 c   ¦
            */                    */
 
+## Text after the end marker
+
+If there's text after the end marker, that line is left as it is, since the text is probably
+code ([#70](https://github.com/dnut/Rewrap/issues/70)). Any lines before it are still
+wrapped.
+
+    /* aaa */ foo("bbb ccc");       ->      /* aaa */ foo("bbb ccc");
+    /* aaa        ¦                         /* aaa bbb */ ¦
+    bbb */        ¦                                       ¦
+
+    /* aaa        ¦                 ->      /* aaa bbb    ¦
+    bbb           ¦                         ccc */ foo("ddd eee");
+    ccc */ foo("ddd eee");                                ¦
+
+This doesn't apply if there are only symbols after the end marker.
+
+    /* aaa bbb cccc */,             ->      /* aaa bbb    ¦
+                  ¦                         cccc */,      ¦
+
+The same goes for other languages.
+
+> language: javascript
+
+    /* aaa */ foo("bbb ccc");       ->      /* aaa */ foo("bbb ccc");
+    /* aaa        ¦                         /* aaa bbb */ ¦
+    bbb */        ¦                                       ¦
+
+    /* aaa        ¦                 ->      /* aaa bbb    ¦
+    bbb           ¦                         ccc */ foo("ddd eee");
+    ccc */ foo("ddd eee");                                ¦
+
+> language: c
+
 ## Unusual alignment
 
 Like for [line comments](line-comments.md), the "base" indent is taken from the
